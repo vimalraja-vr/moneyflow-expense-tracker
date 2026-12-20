@@ -794,6 +794,33 @@
     updateDriveUI();
     $('#settingsModal').classList.add('open');
   });
+
+  $('#headerDriveBtn').addEventListener('click', () => {
+    $('#currencySelect').value = state.currency;
+    $('#driveClientId').value = state.driveClientId || '';
+    $('#driveAutoSync').checked = !!state.driveAutoSync;
+    updateDriveUI();
+    $('#settingsModal').classList.add('open');
+    setTimeout(() => $('#driveClientId').focus(), 80);
+  });
+
+  $('#topDriveSaveBtn').addEventListener('click', () => {
+    if (!driveToken) {
+      $('#headerDriveBtn').click();
+      showToast('Connect Google Drive first (paste Client ID & tap Connect) ☁️');
+      return;
+    }
+    syncToGoogleDrive(false);
+  });
+
+  $('#topDriveRestoreBtn').addEventListener('click', () => {
+    if (!driveToken) {
+      $('#headerDriveBtn').click();
+      showToast('Connect Google Drive first to restore backup ☁️');
+      return;
+    }
+    restoreFromGoogleDrive();
+  });
   $('#currencySelect').addEventListener('change', (e) => {
     state.currency = e.target.value;
     saveState();
