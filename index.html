@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#059669" />
+  <meta name="description" content="MoneyFlow — Fast, private, 100% offline-capable expense tracker, budget planner, and savings goal manager." />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <title>MoneyFlow — Expense Tracker &amp; Money Manager</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Sticky Top Header -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-mark">₹</div>
+        <div class="brand-text">
+          <strong>MoneyFlow</strong>
+          <span>Offline Expense &amp; Budget App</span>
+        </div>
+      </div>
+
+      <nav class="desktop-nav" aria-label="Main navigation">
+        <button class="nav-btn active" data-nav="dashboard">🏠 Overview</button>
+        <button class="nav-btn" data-nav="transactions">📋 Transactions</button>
+        <button class="nav-btn" data-nav="budgets">🎯 Budgets</button>
+        <button class="nav-btn" data-nav="goals">🏆 Goals</button>
+        <button class="nav-btn" data-nav="reports">📊 Reports</button>
+      </nav>
+
+      <div class="header-actions">
+        <span class="status-pill" id="netStatus">● <span class="hide-sm">Offline Ready</span></span>
+        <button class="btn btn-soft btn-sm" id="installBtn" style="display:none;">⬇ Install</button>
+        <button class="icon-btn" id="settingsBtn" title="Backup, Export & Settings">⚙️</button>
+        <button class="icon-btn" id="themeBtn" title="Toggle Dark/Light Theme">🌙</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-main">
+    <!-- Month Switcher & Quick Add -->
+    <div class="top-bar no-print">
+      <div class="month-picker">
+        <button id="prevMonthBtn" aria-label="Previous month">‹</button>
+        <span class="month-label" id="monthLabel">December 2026</span>
+        <button id="nextMonthBtn" aria-label="Next month">›</button>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn btn-outline btn-sm" id="quickCsvBtn">⬇ Export CSV</button>
+        <button class="btn btn-primary btn-sm" id="addTxTopBtn">+ Add Entry</button>
+      </div>
+    </div>
+
+    <!-- ==================== DASHBOARD VIEW ==================== -->
+    <section class="view active" id="view-dashboard">
+      <div class="kpi-grid">
+        <div class="balance-card">
+          <div class="lbl">Total Net Balance (All Time)</div>
+          <div class="big-amt" id="kpiBalance">₹0</div>
+          <div class="balance-sub">
+            <span id="kpiThisMonthNet">This month: ₹0</span>
+            <span id="kpiSafeDaily">Safe/day: ₹0</span>
+          </div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-head"><span>Monthly Income</span><span class="kpi-icon" style="background:var(--income-bg); color:var(--income);">↑</span></div>
+          <div class="kpi-val income" id="kpiIncome">₹0</div>
+          <div class="kpi-note" id="kpiIncomeCount">0 entries</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-head"><span>Monthly Expenses</span><span class="kpi-icon" style="background:var(--expense-bg); color:var(--expense);">↓</span></div>
+          <div class="kpi-val expense" id="kpiExpense">₹0</div>
+          <div class="kpi-note" id="kpiExpenseCount">0 entries</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-head"><span>Savings Rate</span><span class="kpi-icon" style="background:var(--info-bg); color:var(--info);">%</span></div>
+          <div class="kpi-val" id="kpiSavingsRate">0%</div>
+          <div class="kpi-note" id="kpiSavingsAmt">Saved: ₹0</div>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <div class="card-head">
+            <h3>Spending by Category</h3>
+            <span class="kpi-note" id="donutTotalLbl">₹0</span>
+          </div>
+          <div class="donut-wrap">
+            <svg class="donut-svg" id="donutSvg" viewBox="0 0 180 180" aria-label="Expense donut chart"></svg>
+            <div class="legend-list" id="donutLegend"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>6-Month Cashflow</h3>
+            <span class="kpi-note"><span style="color:var(--income);">■</span> Income &nbsp; <span style="color:var(--expense);">■</span> Expense</span>
+          </div>
+          <div class="bar-chart" id="barChart"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Recent Transactions</h3>
+          <button class="btn btn-soft btn-sm" data-nav="transactions">View All →</button>
+        </div>
+        <div class="tx-list" id="recentTxList"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TRANSACTIONS VIEW ==================== -->
+    <section class="view" id="view-transactions">
+      <div class="toolbar">
+        <input type="text" id="txSearch" placeholder="Search note, category, or payment mode..." />
+        <select id="txTypeFilter">
+          <option value="all">All Types</option>
+          <option value="expense">Expenses</option>
+          <option value="income">Income</option>
+        </select>
+        <select id="txCatFilter"><option value="all">All Categories</option></select>
+        <select id="txPayFilter">
+          <option value="all">All Modes</option>
+          <option value="UPI">UPI</option>
+          <option value="Cash">Cash</option>
+          <option value="Debit Card">Debit Card</option>
+          <option value="Credit Card">Credit Card</option>
+          <option value="Bank Transfer">Bank Transfer</option>
+        </select>
+        <select id="txScopeFilter">
+          <option value="month">Selected Month</option>
+          <option value="all">All Time</option>
+        </select>
+      </div>
+      <div class="tx-list" id="allTxList"></div>
+    </section>
+
+    <!-- ==================== BUDGETS VIEW ==================== -->
+    <section class="view" id="view-budgets">
+      <div class="card-head">
+        <div>
+          <h3 style="margin:0;">Monthly Category Budgets</h3>
+          <span class="kpi-note">Set spending limits to get automatic warnings at 80% &amp; 100%.</span>
+        </div>
+        <button class="btn btn-primary btn-sm" id="addBudgetBtn">+ Set Budget</button>
+      </div>
+      <div class="grid-3" id="budgetsGrid"></div>
+    </section>
+
+    <!-- ==================== GOALS VIEW ==================== -->
+    <section class="view" id="view-goals">
+      <div class="card-head">
+        <div>
+          <h3 style="margin:0;">Savings Goals</h3>
+          <span class="kpi-note">Track emergency funds, gadgets, travel, or exam fees.</span>
+        </div>
+        <button class="btn btn-primary btn-sm" id="addGoalBtn">+ New Goal</button>
+      </div>
+      <div class="grid-3" id="goalsGrid"></div>
+    </section>
+
+    <!-- ==================== REPORTS VIEW ==================== -->
+    <section class="view" id="view-reports">
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-head">
+          <h3>Monthly Summary Report</h3>
+          <button class="btn btn-outline btn-sm no-print" onclick="window.print()">🖨 Print / PDF</button>
+        </div>
+        <div id="reportSummary"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Payment Mode Breakdown</h3></div>
+        <div id="paymentBreakdown"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Floating Quick Add Button -->
+  <button class="fab no-print" id="fabAddBtn" title="Add Expense or Income" aria-label="Add transaction">+</button>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="mobile-nav no-print" aria-label="Mobile navigation">
+    <button class="mob-btn active" data-nav="dashboard"><span>🏠</span><span>Home</span></button>
+    <button class="mob-btn" data-nav="transactions"><span>📋</span><span>Entries</span></button>
+    <button class="mob-btn" data-nav="budgets"><span>🎯</span><span>Budgets</span></button>
+    <button class="mob-btn" data-nav="goals"><span>🏆</span><span>Goals</span></button>
+    <button class="mob-btn" data-nav="reports"><span>📊</span><span>Reports</span></button>
+  </nav>
+
+  <!-- Add / Edit Transaction Modal -->
+  <div class="modal-bg" id="txModal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="txModalTitle">Add Transaction</h3>
+        <button class="icon-btn" data-close="txModal">✕</button>
+      </div>
+      <form id="txForm">
+        <input type="hidden" id="txEditId" />
+        <div class="type-switch">
+          <button type="button" class="type-opt expense active" data-type="expense">↓ Expense</button>
+          <button type="button" class="type-opt income" data-type="income">↑ Income</button>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label>Amount</label>
+            <input type="number" id="txAmount" step="0.01" min="0.01" placeholder="0.00" required />
+          </div>
+          <div class="field">
+            <label>Date</label>
+            <input type="date" id="txDate" required />
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label>Category</label>
+            <select id="txCategory" required></select>
+          </div>
+          <div class="field">
+            <label>Payment Mode</label>
+            <select id="txPayment">
+              <option>UPI</option>
+              <option>Cash</option>
+              <option>Debit Card</option>
+              <option>Credit Card</option>
+              <option>Bank Transfer</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label>Note / Description</label>
+          <input type="text" id="txNote" placeholder="e.g., Lunch, Petrol, Salary, Electricity bill" maxlength="80" />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Save Transaction</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Set Budget Modal -->
+  <div class="modal-bg" id="budgetModal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>Set Monthly Category Budget</h3>
+        <button class="icon-btn" data-close="budgetModal">✕</button>
+      </div>
+      <form id="budgetForm">
+        <div class="field">
+          <label>Expense Category</label>
+          <select id="budgetCat"></select>
+        </div>
+        <div class="field">
+          <label>Monthly Limit</label>
+          <input type="number" id="budgetLimit" step="1" min="1" placeholder="5000" required />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Save Budget</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add Savings Goal Modal -->
+  <div class="modal-bg" id="goalModal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>Create Savings Goal</h3>
+        <button class="icon-btn" data-close="goalModal">✕</button>
+      </div>
+      <form id="goalForm">
+        <div class="field">
+          <label>Goal Name</label>
+          <input type="text" id="goalName" placeholder="e.g., Emergency Fund, New Bike" required />
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label>Target Amount</label>
+            <input type="number" id="goalTarget" step="1" min="1" placeholder="25000" required />
+          </div>
+          <div class="field">
+            <label>Saved So Far</label>
+            <input type="number" id="goalSaved" step="1" min="0" value="0" />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Save Goal</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Settings / Backup Modal -->
+  <div class="modal-bg" id="settingsModal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>Settings &amp; Offline Backup</h3>
+        <button class="icon-btn" data-close="settingsModal">✕</button>
+      </div>
+      <div class="field">
+        <label>Currency Symbol</label>
+        <select id="currencySelect">
+          <option value="₹">₹ — Indian Rupee (INR)</option>
+          <option value="$">$ — US Dollar (USD)</option>
+          <option value="€">€ — Euro (EUR)</option>
+          <option value="£">£ — British Pound (GBP)</option>
+        </select>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:10px; margin-top:16px;">
+        <button class="btn btn-soft" id="exportJsonBtn">💾 Download JSON Backup (All Data)</button>
+        <label class="btn btn-outline" style="cursor:pointer;">
+          📂 Restore JSON Backup
+          <input type="file" id="importJsonInput" accept=".json,application/json" hidden />
+        </label>
+        <button class="btn btn-outline" id="exportCsvSettingsBtn">📊 Export Transactions as CSV (Excel)</button>
+        <button class="btn btn-outline" id="loadSampleBtn">✨ Load Demo Sample Data</button>
+        <button class="btn btn-danger" id="clearAllBtn">🗑 Clear All Data</button>
+      </div>
+      <p style="font-size:0.76rem; color:var(--text-soft); margin-top:14px; text-align:center;">
+        100% Private: All your data stays strictly on your device (`localStorage`). Works completely offline!
+      </p>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
