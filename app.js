@@ -34,6 +34,9 @@
     theme: 'light',
     currency: '₹',
     lastView: 'dashboard',
+    driveClientId: '',
+    driveAutoSync: false,
+    driveLastSync: '',
     transactions: [],
     budgets: {}, // { 'Food & Dining': 6000 }
     goals: []    // [{ id, name, target, saved }]
@@ -49,11 +52,19 @@
     }
   }
 
-  function saveState() {
+  let driveToken = null;
+  let driveTokenClient = null;
+  let autoSyncTimer = null;
+
+  function saveState(triggerSync = true) {
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify(state));
     } catch {
       // ignore storage errors
+    }
+    if (triggerSync && state.driveAutoSync && driveToken && navigator.onLine) {
+      clearTimeout(autoSyncTimer);
+      autoSyncTimer = setTimeout(() => { syncToGoogleDrive(true); }, 1800);
     }
   }
 
@@ -637,8 +648,150 @@
   });
 
   // Settings / Backup / Export
+  function updateDriveUI() {
+    const status = $('#driveStatusLbl');
+    const connected = !!driveToken;
+    if (status) {
+      status.textContent = connected
+        ? (state.driveLastSync ? `Connected • ${state.driveLastSync}` : 'Connected ✓')
+        : (state.driveLastSync ? `Last sync: ${state.driveLastSync}` : 'Not connected');
+      status.style.color = connected ? 'var(--income)' : 'var(--text-soft)';
+    }
+    if ($('#driveBackupBtn')) $('#driveBackupBtn').disabled = !connected;
+    if ($('#driveRestoreBtn')) $('#driveRestoreBtn').disabled = !connected;
+    if ($('#driveConnectBtn')) $('#driveConnectBtn').textContent = connected ? '✓ Reconnect' : '🔗 Connect Drive';
+  }
+
+  async function findDriveBackupFileId() {
+    const q = encodeURIComponent("name='MoneyFlow_Backup.json' and trashed=false");
+    const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime)`, {
+      headers: { Authorization: `Bearer ${driveToken}` }
+    });
+    if (!res.ok) throw new Error('Drive search failed');
+    const data = await res.json();
+    return data.files && data.files[0] ? data.files[0].id : null;
+  }
+
+  async function syncToGoogleDrive(silent = false) {
+    if (!driveToken) return;
+    try {
+      const fileId = await findDriveBackupFileId();
+      const payload = JSON.stringify({
+        app: 'MoneyFlow',
+        updatedAt: new Date().toISOString(),
+        theme: state.theme,
+        currency: state.currency,
+        transactions: state.transactions,
+        budgets: state.budgets,
+        goals: state.goals
+      }, null, 2);
+
+      const boundary = 'moneyflow_boundary_' + Date.now();
+      const meta = JSON.stringify({ name: 'MoneyFlow_Backup.json', mimeType: 'application/json' });
+      const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${payload}\r\n--${boundary}--`;
+
+      const url = fileId
+        ? `https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=multipart`
+        : `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart`;
+
+      const res = await fetch(url, {
+        method: fileId ? 'PATCH' : 'POST',
+        headers: {
+          Authorization: `Bearer ${driveToken}`,
+          'Content-Type': `multipart/related; boundary=${boundary}`
+        },
+        body
+      });
+      if (!res.ok) throw new Error('Upload failed');
+      state.driveLastSync = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+      saveState(false);
+      updateDriveUI();
+      if (!silent) showToast('Saved to Google Drive ☁️✓');
+    } catch (err) {
+      if (!silent) showToast('Drive sync failed — check connection/token');
+    }
+  }
+
+  async function restoreFromGoogleDrive() {
+    if (!driveToken) return;
+    try {
+      const fileId = await findDriveBackupFileId();
+      if (!fileId) {
+        showToast('No MoneyFlow_Backup.json found in Drive yet.');
+        return;
+      }
+      const res = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
+        headers: { Authorization: `Bearer ${driveToken}` }
+      });
+      if (!res.ok) throw new Error('Download failed');
+      const data = await res.json();
+      if (!Array.isArray(data.transactions)) throw new Error('Invalid Drive backup');
+      state = {
+        ...structuredClone(defaultState),
+        ...state,
+        theme: data.theme || state.theme,
+        currency: data.currency || state.currency,
+        transactions: data.transactions,
+        budgets: data.budgets || {},
+        goals: data.goals || [],
+        driveLastSync: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+      };
+      saveState(false);
+      applyTheme();
+      renderAll();
+      updateDriveUI();
+      showToast('Restored from Google Drive ☁️✓');
+    } catch {
+      showToast('Could not restore from Drive');
+    }
+  }
+
+  $('#driveClientId').addEventListener('input', (e) => {
+    state.driveClientId = e.target.value.trim();
+    saveState(false);
+  });
+
+  $('#driveAutoSync').addEventListener('change', (e) => {
+    state.driveAutoSync = e.target.checked;
+    saveState(false);
+  });
+
+  $('#driveConnectBtn').addEventListener('click', () => {
+    const cid = ($('#driveClientId').value || '').trim();
+    if (!cid) {
+      showToast('Paste your Google OAuth Client ID first');
+      return;
+    }
+    if (!window.google || !google.accounts || !google.accounts.oauth2) {
+      showToast('Google Sign-In requires an internet connection');
+      return;
+    }
+    state.driveClientId = cid;
+    saveState(false);
+    driveTokenClient = google.accounts.oauth2.initTokenClient({
+      client_id: cid,
+      scope: 'https://www.googleapis.com/auth/drive.file',
+      callback: (resp) => {
+        if (resp && resp.access_token) {
+          driveToken = resp.access_token;
+          updateDriveUI();
+          showToast('Connected to Google Drive ☁️✓');
+        } else {
+          showToast('Google sign-in cancelled');
+        }
+      }
+    });
+    driveTokenClient.requestAccessToken({ prompt: 'consent' });
+  });
+
+  $('#driveBackupBtn').addEventListener('click', () => syncToGoogleDrive(false));
+  $('#driveRestoreBtn').addEventListener('click', restoreFromGoogleDrive);
+
   $('#settingsBtn').addEventListener('click', () => {
     $('#currencySelect').value = state.currency;
+    $('#driveClientId').value = state.driveClientId || '';
+    $('#driveAutoSync').checked = !!state.driveAutoSync;
+    updateDriveUI();
     $('#settingsModal').classList.add('open');
   });
   $('#currencySelect').addEventListener('change', (e) => {

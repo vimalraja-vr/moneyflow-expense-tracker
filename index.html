@@ -10,6 +10,7 @@
   <link rel="apple-touch-icon" href="./icon.svg" />
   <title>MoneyFlow — Expense Tracker &amp; Money Manager</title>
   <link rel="stylesheet" href="./styles.css" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
   <!-- Sticky Top Header -->
@@ -301,6 +302,35 @@
           <option value="€">€ — Euro (EUR)</option>
           <option value="£">£ — British Pound (GBP)</option>
         </select>
+      </div>
+
+      <!-- Google Drive Cloud Sync Section -->
+      <div style="border:1px solid var(--border); border-radius:14px; padding:14px; background:var(--surface-alt); margin-top:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <strong style="font-size:0.9rem;">☁️ Google Drive Cloud Sync</strong>
+          <span class="kpi-note" id="driveStatusLbl">Not connected</span>
+        </div>
+        <div class="field" style="margin-bottom:8px;">
+          <label for="driveClientId">Google OAuth Web Client ID</label>
+          <input type="text" id="driveClientId" placeholder="1234567890-xxxx.apps.googleusercontent.com" style="font-size:0.8rem;" />
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
+          <button type="button" class="btn btn-primary btn-sm" id="driveConnectBtn">🔗 Connect Drive</button>
+          <button type="button" class="btn btn-soft btn-sm" id="driveBackupBtn" disabled>↑ Save to Drive</button>
+          <button type="button" class="btn btn-outline btn-sm" id="driveRestoreBtn" disabled>↓ Load from Drive</button>
+          <label style="display:flex; align-items:center; gap:6px; font-size:0.78rem; font-weight:700; cursor:pointer; padding-left:4px;">
+            <input type="checkbox" id="driveAutoSync" /> Auto-Sync
+          </label>
+        </div>
+        <details style="font-size:0.75rem; color:var(--text-soft);">
+          <summary style="cursor:pointer; font-weight:700;">How to get your free Client ID (1-min setup)</summary>
+          <ol style="margin:6px 0 0 16px; padding:0; line-height:1.5;">
+            <li>Open <strong>console.cloud.google.com</strong> → Create project → Enable <strong>Google Drive API</strong>.</li>
+            <li>Go to <strong>Credentials → Create OAuth Client ID (Web application)</strong>.</li>
+            <li>Add <code>https://vimalraja-vr.github.io</code> under <strong>Authorized JavaScript origins</strong>.</li>
+            <li>Paste the Client ID above and click <strong>Connect Drive</strong> — creates <code>MoneyFlow_Backup.json</code> in your Drive!</li>
+          </ol>
+        </details>
       </div>
       <div style="display:flex; flex-direction:column; gap:10px; margin-top:16px;">
         <button class="btn btn-soft" id="exportJsonBtn">💾 Download JSON Backup (All Data)</button>
